@@ -1,0 +1,49 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>สมุดระดับสนาม</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#f4c20d">
+<style>body{margin:0 auto;max-width:48rem;padding:.8rem;font:17px/1.5 sans-serif;background:#fff;color:#111}h1{margin:0;border-bottom:6px solid #f4c20d;font-size:1.5rem}
+input,select,button{font:inherit;padding:.6rem;border:2px solid #555;border-radius:6px;background:#fff;color:#111;box-sizing:border-box}
+label{display:block;margin:.4rem 0}label>input,label>select{display:block;width:100%}button{margin:.2rem 0;font-weight:700}#add{width:100%;background:#f4c20d}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:0 .6rem}.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem;text-align:right}td,th{border:1px solid #999;padding:.3rem}.bad{color:#b00}</style></head><body>
+<h1>สมุดระดับสนาม</h1><p id="st" class="bad"></p>
+<div class="g"><label>งาน<select id="job"></select></label><label>&nbsp;<button id="new">+ งานใหม่</button></label>
+<label>ชื่องาน / วันที่<input id="name"></label><label>ค่าระดับ BM เริ่ม<input id="bm" inputmode="decimal"></label>
+<label>ค่าจริงจุดปิด<input id="end" inputmode="decimal"></label><label>ระยะเดินระดับ (กม.)<input id="km" inputmode="decimal"></label></div><hr>
+<div class="g"><label>จุด / STA<input id="p"></label><label>ชนิด<select id="t"><option>BS</option><option>IS</option><option>FS</option></select></label>
+<label>ค่าไม้ (ม.)<input id="v" inputmode="decimal"></label><label>ระดับออกแบบ (ถ้ามี)<input id="d" inputmode="decimal"></label></div>
+<button id="add">บันทึกค่า</button><p id="msg" class="bad" role="alert"></p>
+<div class="w"><table><thead><tr><th>จุด</th><th>BS</th><th>IS</th><th>FS</th><th>HI</th><th>ระดับ</th><th>ตัด/ถม</th></tr></thead><tbody id="tb"></tbody></table></div>
+<button id="undo">ลบรายการล่าสุด</button><p id="chk"></p>
+<button id="csv">ส่งออก CSV (Excel)</button> <button id="bak">สำรองข้อมูล</button> <label>กู้คืนจากไฟล์สำรอง<input id="res" type="file" accept=".json"></label>
+<script>
+const $=i=>document.getElementById(i),f=x=>x==null?'':x.toFixed(3),num=s=>{s=String(s).trim().replace(',','.');return s===''||isNaN(s)?null:+s};
+const blank=()=>({name:'งาน '+new Date().toLocaleDateString('th-TH'),bm:'100.000',end:'',km:'',rows:[]});
+let D={jobs:[blank()],cur:0},ok=true;
+try{const s=localStorage.getItem('level');if(s)D=JSON.parse(s)}catch(e){ok=false;$('st').textContent='อ่านข้อมูลเดิมไม่ได้ โปรแกรมจะไม่บันทึกทับ'}
+const J=()=>D.jobs[D.cur];
+function save(){if(!ok)return;try{localStorage.setItem('level',JSON.stringify(D))}catch(e){$('st').textContent='บันทึกลงเครื่องไม่ได้ ให้กดสำรองข้อมูลทันที'}}
+function calc(){let rl=num(J().bm),hi=null;return J().rows.map((r,i)=>{const o={...r,hi:null,rl:null,cf:null};
+if(r.t==='BS'){if(rl!=null){hi=rl+r.v;o.hi=hi;o.rl=rl}}else if(hi!=null){rl=hi-r.v;o.rl=rl;if(r.d!=null)o.cf=rl-r.d;if(r.t==='FS')hi=null}return o})}
+const cf=x=>x==null?'':Math.abs(x)<.0005?'พอดี':(x>0?'ตัด ':'ถม ')+f(Math.abs(x));
+function draw(){$('job').replaceChildren(...D.jobs.map((j,i)=>new Option(j.name,i)));$('job').value=D.cur;
+for(const k of ['name','bm','end','km'])if(document.activeElement!==$(k))$(k).value=J()[k];
+const c=calc();$('tb').replaceChildren(...c.map(r=>{const tr=document.createElement('tr');
+for(const x of [r.p,r.t==='BS'?f(r.v):'',r.t==='IS'?f(r.v):'',r.t==='FS'?f(r.v):'',f(r.hi),r.t==='BS'?'':f(r.rl),cf(r.cf)])tr.insertCell().textContent=x;return tr}));
+const last=c[c.length-1];$('chk').textContent='';$('chk').className='';
+if(last&&last.t==='FS'&&last.rl!=null){const sum=t=>c.filter(r=>r.t===t).reduce((a,r)=>a+r.v,0);let s='ΣBS − ΣFS = '+f(sum('BS')-sum('FS'))+' | ระดับท้าย − ระดับเริ่ม = '+f(last.rl-num(J().bm));
+const end=num(J().end),km=num(J().km);if(end!=null){const e=(last.rl-end)*1000;s+=' | คลาดเคลื่อน '+e.toFixed(1)+' มม.';if(km>0){const a=12*Math.sqrt(km),pass=Math.abs(e)<=a+1e-6;s+=' (เกณฑ์ ±'+a.toFixed(1)+') '+(pass?'ผ่าน':'ไม่ผ่าน');if(!pass)$('chk').className='bad'}}$('chk').textContent=s}}
+$('add').onclick=()=>{const t=$('t').value,v=num($('v').value),R=J().rows,prev=R.length?R[R.length-1].t:null;let m='';
+if(num(J().bm)==null)m='ใส่ค่าระดับ BM ก่อน';else if(v==null||v<0||v>5)m='ค่าไม้ต้องอยู่ระหว่าง 0 ถึง 5 ม.';
+else if(t==='BS'&&!(prev===null||prev==='FS'))m='BS ใช้ตอนเริ่มงาน หรือหลัง FS';else if(t!=='BS'&&!(prev==='BS'||prev==='IS'))m='ต้องอ่าน BS ก่อน';
+$('msg').textContent=m;if(m)return;R.push({p:$('p').value.trim(),t,v,d:num($('d').value),time:new Date().toISOString()});
+$('v').value=$('d').value=$('p').value='';$('t').value=t==='FS'?'BS':'IS';if(t==='FS')$('p').value=R[R.length-1].p;save();draw();$('p').focus()};
+for(const k of ['name','bm','end','km'])$(k).onchange=()=>{J()[k]=$(k).value;save();draw()};
+$('job').onchange=()=>{D.cur=+$('job').value;$('t').value='BS';save();draw()};
+$('new').onclick=()=>{D.jobs.push(blank());D.cur=D.jobs.length-1;$('t').value='BS';save();draw()};
+$('undo').onclick=()=>{if(J().rows.length&&confirm('ลบรายการล่าสุด?')){J().rows.pop();save();draw()}};
+function dl(n,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=n;a.click()}
+$('csv').onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"';dl('level.csv','\ufeff'+[['จุด','ชนิด','ค่าไม้','HI','ระดับ','ระดับออกแบบ','ตัด/ถม','เวลา'],...calc().map(r=>[r.p,r.t,f(r.v),f(r.hi),f(r.rl),f(r.d),cf(r.cf),r.time])].map(a=>a.map(q).join(',')).join('\r\n'),'text/csv')};
+$('bak').onclick=()=>dl('level-backup.json',JSON.stringify(D),'application/json');
+$('res').onchange=async()=>{try{const x=JSON.parse(await $('res').files[0].text());if(!x.jobs.length)throw 0;x.jobs.forEach(j=>{if(!Array.isArray(j.rows))throw 0});if(confirm('แทนที่ข้อมูลในเครื่องด้วยไฟล์นี้?')){D=x;D.cur=0;ok=true;save();draw()}}catch(e){$('msg').textContent='ไฟล์สำรองไม่ถูกต้อง'}};
+draw();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{if(ok)$('st').textContent='พร้อมใช้งานออฟไลน์'});
+</script></body></html>
